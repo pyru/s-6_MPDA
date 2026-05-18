@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LLM Gateway V3 · Prompt Evaluation</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel2: #1c2128; --border: #30363d;
+    --text: #c9d1d9; --muted: #8b949e; --green: #3fb950; --red: #f85149;
+    --blue: #58a6ff; --yellow: #d29922; --accent: #a371f7; --cyan: #56d4dd;
+    --orange: #e3b341;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; margin: 0; padding: 0; }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header nav a { color: var(--blue); margin-left: 16px; text-decoration: none; }
+  header nav a:hover { text-decoration: underline; }
+  header nav a.active { color: var(--accent); font-weight: 600; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; background: #21262d; color: var(--muted); }
+  main { padding: 20px; max-width: 1100px; margin: 0 auto; }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); margin: 24px 0 10px; font-weight: 600; }
+
+  /* Tabs */
+  .tab-bar { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 20px; flex-wrap: wrap; }
+  .tab-btn { padding: 8px 16px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 500; transition: color .15s, border-color .15s; white-space: nowrap; }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* Cards / panels */
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 18px 20px; margin-bottom: 16px; }
+  .card h3 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); font-weight: 600; }
+
+  /* Prompt blocks */
+  .prompt-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+  pre.prompt {
+    background: #0a0e14; border: 1px solid var(--border); border-radius: 4px;
+    padding: 14px 16px; margin: 0 0 16px;
+    font: 12.5px/1.6 ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, monospace;
+    white-space: pre-wrap; word-break: break-word; color: var(--text);
+    overflow-x: auto;
+  }
+
+  /* Evaluation criteria */
+  .eval-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .eval-item { background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; }
+  .eval-item .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); margin-bottom: 4px; }
+  .eval-item .val { font-size: 18px; font-weight: 700; }
+  .val.pass { color: var(--green); }
+  .val.info { color: var(--blue); }
+
+  /* Validation table */
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px; background: var(--panel2); }
+  td.qid { color: var(--accent); font-weight: 600; font-family: ui-monospace, monospace; }
+  td.iters { color: var(--blue); font-weight: 600; }
+  td.tools { font-family: ui-monospace, monospace; font-size: 11px; color: var(--yellow); }
+  td.answer { color: var(--cyan); font-family: ui-monospace, monospace; font-size: 11px; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 3px; font-size: 10px; margin: 1px 2px 1px 0; }
+  .pill.mem { background: rgba(227,179,65,0.15); color: var(--orange); }
+  .pill.art { background: rgba(86,212,221,0.15); color: var(--cyan); }
+  .pill.yes { background: rgba(63,185,80,0.15); color: var(--green); }
+  .pill.no  { background: rgba(139,148,158,0.1); color: var(--muted); }
+
+  .overview-note { background: var(--panel); border-left: 3px solid var(--accent); border-radius: 0 6px 6px 0; padding: 12px 16px; margin-bottom: 16px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+  .overview-note strong { color: var(--text); }
+  code { font-family: ui-monospace, monospace; font-size: 12px; background: #21262d; padding: 1px 5px; border-radius: 3px; }
+
+  /* ── Evaluate Prompt tab ── */
+  .eval-textarea {
+    width: 100%; min-height: 200px; background: #0a0e14; border: 1px solid var(--border);
+    border-radius: 4px; color: var(--text);
+    font: 12.5px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
+    padding: 12px 14px; resize: vertical; outline: none; transition: border-color .15s;
+  }
+  .eval-textarea:focus { border-color: var(--accent); }
+  .eval-btn {
+    margin-top: 10px; padding: 8px 22px; background: var(--accent); border: none;
+    border-radius: 4px; color: #fff; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: opacity .15s;
+  }
+  .eval-btn:hover { opacity: .85; }
+  .eval-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .eval-spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid #fff4; border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; margin-right: 6px; vertical-align: middle; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .eval-error { color: var(--red); padding: 10px 14px; background: rgba(248,81,73,.1); border: 1px solid rgba(248,81,73,.25); border-radius: 4px; font-size: 13px; margin-top: 12px; }
+  .score-banner {
+    text-align: center; padding: 14px; border-radius: 6px; margin-bottom: 14px;
+    font-size: 26px; font-weight: 700; letter-spacing: 1px;
+  }
+  .score-banner.high { background: rgba(63,185,80,.12); color: var(--green); border: 1px solid rgba(63,185,80,.3); }
+  .score-banner.mid  { background: rgba(210,153,34,.12); color: var(--yellow); border: 1px solid rgba(210,153,34,.3); }
+  .score-banner.low  { background: rgba(248,81,73,.12);  color: var(--red);    border: 1px solid rgba(248,81,73,.3); }
+  .criteria-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .criterion-card { border-radius: 6px; padding: 12px 14px; border: 1px solid var(--border); }
+  .criterion-card.pass { background: rgba(63,185,80,.07);  border-color: rgba(63,185,80,.3); }
+  .criterion-card.fail { background: rgba(248,81,73,.07);  border-color: rgba(248,81,73,.3); }
+  .criterion-header { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .criterion-icon { font-size: 14px; font-weight: 700; }
+  .criterion-card.pass .criterion-icon { color: var(--green); }
+  .criterion-card.fail .criterion-icon { color: var(--red); }
+  .criterion-name { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--text); }
+  .criterion-explanation { font-size: 12px; color: var(--muted); line-height: 1.55; }
+  .clarity-box { background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; padding: 14px 16px; margin-bottom: 12px; font-size: 13px; color: var(--muted); line-height: 1.7; }
+  .clarity-box strong { color: var(--text); }
+  .eval-meta { font-size: 11px; color: var(--muted); margin-bottom: 10px; }
+  details.raw-json summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 6px 0; user-select: none; }
+  details.raw-json pre { margin: 6px 0 0; }
+  .filter-row { display:flex; gap:10px; align-items:center; margin-bottom:10px; flex-wrap:wrap; }
+  .filter-label { font-size:12px; color:var(--muted); white-space:nowrap; }
+  .provider-select {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 4px;
+    color: var(--text); font-size: 12px; padding: 6px 10px; cursor: pointer; outline: none;
+    transition: border-color .15s; min-width: 220px;
+  }
+  .provider-select:focus { border-color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>&#9889; LLM Gateway <span style="color:var(--accent)">V3</span> <span class="badge" id="port-badge"></span></h1>
+  <nav>
+    <a href="/">Dashboard</a>
+    <a href="/traces">Traces</a>
+    <a href="/pop" class="active">Prompt Eval</a>
+    <a href="/help">Help / Free Keys</a>
+    <a href="/v1/capabilities">API: capabilities</a>
+    <a href="/v1/providers">API: providers</a>
+    <a href="/v1/status">API: status</a>
+  </nav>
+</header>
+<main>
+  <h2>Prompt Evaluation &mdash; PoP.md</h2>
+
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="showTab('overview')">Overview</button>
+    <button class="tab-btn" onclick="showTab('perception')">Perception Prompt</button>
+    <button class="tab-btn" onclick="showTab('decision')">Decision Prompt</button>
+    <button class="tab-btn" onclick="showTab('eval')">Evaluation Criteria</button>
+    <button class="tab-btn" onclick="showTab('validation')">Validation JSON</button>
+    <button class="tab-btn" onclick="showTab('evaluate')">&#128203; Evaluate Prompt</button>
+  </div>
+
+  <!-- ═══════════ OVERVIEW ═══════════ -->
+  <div id="tab-overview" class="tab-content active">
+    <div class="overview-note">
+      <strong>PoP.md</strong> — Perception &amp; Decision Prompts + Validation JSON.<br>
+      Documents the system prompts used in <code>perception.py</code> and <code>decision.py</code>,
+      the prompt evaluation rubric, and the expected output specifications for all five assignment queries.
+    </div>
+
+    <div class="eval-grid">
+      <div class="eval-item"><div class="label">Cognitive Layers</div><div class="val info">4</div></div>
+      <div class="eval-item"><div class="label">System Prompts</div><div class="val info">3</div></div>
+      <div class="eval-item"><div class="label">Test Queries</div><div class="val info">5</div></div>
+      <div class="eval-item"><div class="label">Eval Criteria</div><div class="val pass">&#10003; 8 / 8</div></div>
+    </div>
+
+    <div class="card">
+      <h3>Architecture</h3>
+      <p style="margin:0; font-size:13px; color:var(--muted); line-height:1.7">
+        The agent loop in <code>agent6.py</code> wires four cognitive layers together:<br><br>
+        <strong style="color:var(--text)">Memory</strong> &rarr; persists facts &amp; artifacts across runs in <code>state/memory.json</code>.<br>
+        <strong style="color:var(--text)">Perception</strong> &rarr; converts query + tool results into typed <code>Goal</code> objects; updates statuses.<br>
+        <strong style="color:var(--text)">Decision</strong> &rarr; reads goals + memory + history; decides next tool call or final answer.<br>
+        <strong style="color:var(--text)">Action</strong> &rarr; executes MCP tools via stdio transport; records artifacts back to memory.
+      </p>
+    </div>
+
+    <div class="card">
+      <h3>Shared Utilities (utils.py)</h3>
+      <p style="margin:0 0 10px; font-size:13px; color:var(--muted); line-height:1.7">
+        Refactored constants and helpers used across all three cognitive layer modules:
+      </p>
+      <table>
+        <thead><tr><th>Symbol</th><th>Value</th><th>Used by</th></tr></thead>
+        <tbody>
+          <tr><td><code>MAX_HISTORY</code></td><td>6 tool calls</td><td>decision.py</td></tr>
+          <tr><td><code>ARTIFACT_EXCERPT_LEN</code></td><td>4,000 chars</td><td>decision.py</td></tr>
+          <tr><td><code>RESULT_PREVIEW_LEN</code></td><td>1,500 chars</td><td>perception.py</td></tr>
+          <tr><td><code>parse_json_llm(raw)</code></td><td>strips fences, parses JSON</td><td>perception, decision, memory</td></tr>
+          <tr><td><code>goals_text(goals)</code></td><td>formats goal list for LLM</td><td>perception, decision</td></tr>
+          <tr><td><code>facts_text(state)</code></td><td>formats facts for LLM</td><td>perception, decision</td></tr>
+          <tr><td><code>artifacts_summary_text(state)</code></td><td>one-line artifact list</td><td>perception, decision</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ═══════════ PERCEPTION PROMPT ═══════════ -->
+  <div id="tab-perception" class="tab-content">
+    <div class="card">
+      <h3>System Prompt — perception.py</h3>
+      <pre class="prompt">You are the Perception Agent in a multi-layer cognitive AI system.
+
+Your responsibilities:
+1. Parse the user query into concrete, achievable goals.
+2. After tool results arrive, update goal statuses (open &#x2192; done) when satisfied.
+3. Extract key facts from tool results (dates, URLs, names, advice points, etc.).
+4. Attach artifact IDs to goals when a fetched page directly serves that goal.
+
+Rules:
+- Mark a goal "done" ONLY when the information needed is actually present in memory
+  or in an artifact &#x2014; not just because a tool was called.
+- If durable memory already answers the query (facts section), mark the goal "done"
+  immediately on the first pass.
+- Keep goal IDs stable across calls &#x2014; only change status, notes, and artifact_ids.
+- New goals can be added when a tool result reveals sub-tasks that were not obvious
+  from the original query.
+- Extract facts as short key-value pairs (e.g. "claude_shannon_birth": "April 30, 1916").
+
+Output format &#x2014; respond with ONLY a valid JSON object, no markdown fences:
+{
+  "goals": [
+    {
+      "id": "&lt;keep existing id or generate 8-char alphanum&gt;",
+      "description": "&lt;what needs to be done&gt;",
+      "status": "open" | "done" | "pending",
+      "artifact_ids": ["&lt;artifact_id&gt;", ...],
+      "notes": "&lt;optional detail&gt;"
+    }
+  ],
+  "new_facts": [
+    {"key": "&lt;snake_case_key&gt;", "value": "&lt;value string&gt;", "created_at": ""}
+  ],
+  "summary": "&lt;one sentence summary of current progress&gt;"
+}</pre>
+    </div>
+
+    <div class="card">
+      <h3>User Message &mdash; Initial Perception</h3>
+      <pre class="prompt">User query: {query}
+
+Durable memory facts:
+{facts}
+
+Available artifacts:
+{artifacts}
+
+Produce the initial goal list. If memory already answers the query
+completely, mark that goal 'done' right away.</pre>
+    </div>
+
+    <div class="card">
+      <h3>User Message &mdash; Goal-Update Perception (after tool result)</h3>
+      <pre class="prompt">User query: {query}
+
+Latest tool result:
+{tool_name}({tool_args}) [&#x2192; stored as artifact {artifact_id}]
+Result: {result_preview}
+
+Updated durable memory facts:
+{facts}
+
+Available artifacts:
+{artifacts}
+
+Current goals:
+{goals}
+
+Update goal statuses. Preserve existing IDs.
+Mark a goal 'done' only if this result (or an artifact) fully satisfies it.
+Extract any new facts from the tool result.</pre>
+    </div>
+  </div>
+
+  <!-- ═══════════ DECISION PROMPT ═══════════ -->
+  <div id="tab-decision" class="tab-content">
+    <div class="card">
+      <h3>System Prompt — decision.py</h3>
+      <pre class="prompt">You are the Decision Agent in a multi-layer cognitive AI system.
+
+Your job: given the current goals and everything learned so far, decide the
+NEXT SINGLE action to take.
+
+Available MCP tools:
+  web_search(query, max_results=5)
+      Search the web. Returns [{title, url, snippet}]. Cap max_results at 5.
+  fetch_url(url)
+      Fetch clean markdown from any URL (uses headless browser). Use this
+      to read Wikipedia pages, news articles, and search-result links.
+  get_time(timezone="UTC")
+      Current time in any IANA timezone (e.g. "Asia/Tokyo").
+  create_file(path, content)
+      Create a new file in the sandbox. Errors if the file already exists.
+  update_file(path, content)
+      Overwrite an existing sandbox file.
+  read_file(path)
+      Read a sandbox file.
+  list_dir(path=".")
+      List files in the sandbox directory.
+
+Decision rules:
+1. If ALL goals are "done", output action_type="final_answer" with a complete,
+   well-formatted answer that directly addresses the user query.
+2. Never repeat a tool call with identical arguments.
+3. For web searches, use 3&#x2013;5 max_results and targeted queries.
+4. After fetching a URL, its content is stored as an artifact &#x2014; use that for
+   extraction rather than fetching again.
+5. When you have enough information to answer, produce final_answer without
+   over-fetching. Do not call more tools than necessary.
+6. For durable-memory queries (e.g. "when is mom's birthday?"), if the fact
+   is already in memory, produce final_answer immediately.
+7. Artifact content is available for extraction &#x2014; reference artifact IDs in
+   your reasoning but do NOT try to call a tool to read them; they are
+   already loaded in memory.
+
+Output format &#x2014; respond with ONLY a valid JSON object, no markdown fences:
+{
+  "action_type": "tool_call" | "final_answer",
+  "tool_name": "&lt;name&gt;",
+  "tool_args": { "&lt;param&gt;": &lt;value&gt;, ... },
+  "answer": "&lt;complete answer to the user query&gt;",
+  "reasoning": "&lt;1-2 sentence explanation of this choice&gt;"
+}
+
+For tool_call: populate tool_name and tool_args; leave answer as "".
+For final_answer: populate answer; leave tool_name as "" and tool_args as {}.</pre>
+    </div>
+
+    <div class="card">
+      <h3>User Message</h3>
+      <pre class="prompt">User query: {query}
+
+Current goals:
+{goals}
+
+Durable memory facts:
+{facts}
+
+Available artifacts (summaries):
+{artifacts_summary}
+
+Artifact content excerpts (for open goals):
+{artifact_excerpts}
+
+Tool call history:
+{tool_history}
+
+Decide the next single action.</pre>
+    </div>
+  </div>
+
+  <!-- ═══════════ EVALUATION CRITERIA ═══════════ -->
+  <div id="tab-eval" class="tab-content">
+    <div class="eval-grid">
+      <div class="eval-item"><div class="label">Explicit Reasoning</div><div class="val pass">&#10003; true</div></div>
+      <div class="eval-item"><div class="label">Structured Output</div><div class="val pass">&#10003; true</div></div>
+      <div class="eval-item"><div class="label">Tool Separation</div><div class="val pass">&#10003; true</div></div>
+      <div class="eval-item"><div class="label">Conversation Loop</div><div class="val pass">&#10003; true</div></div>
+      <div class="eval-item"><div class="label">Instructional Framing</div><div class="val pass">&#10003; true</div></div>
+      <div class="eval-item"><div class="label">Internal Self-Checks</div><div class="val pass">&#10003; true</div></div>
+      <div class="eval-item"><div class="label">Reasoning Type Awareness</div><div class="val pass">&#10003; true</div></div>
+      <div class="eval-item"><div class="label">Fallbacks</div><div class="val pass">&#10003; true</div></div>
+    </div>
+
+    <div class="card">
+      <h3>Overall Clarity Assessment</h3>
+      <p style="margin:0; font-size:13px; color:var(--muted); line-height:1.8">
+        Both prompts enforce <strong style="color:var(--text)">strict JSON-only output</strong> with no markdown fences.
+        They include <strong style="color:var(--text)">explicit rules for when to mark goals done vs open</strong>,
+        specify tool semantics (<em>never repeat identical calls, do not over-fetch</em>),
+        and address edge cases like <strong style="color:var(--text)">durable-memory short-circuits</strong>.<br><br>
+        Self-checks are embedded: <em>only mark done when information is present; artifact content is loaded — do not re-fetch</em>.
+        The <code>reasoning</code> field is required in every output.
+      </p>
+    </div>
+
+    <div class="card">
+      <h3>Evaluation JSON (PoP.md §3)</h3>
+      <pre class="prompt">{
+  "explicit_reasoning":        true,
+  "structured_output":         true,
+  "tool_separation":           true,
+  "conversation_loop":         true,
+  "instructional_framing":     true,
+  "internal_self_checks":      true,
+  "reasoning_type_awareness":  true,
+  "fallbacks":                 true,
+  "overall_clarity": "Both prompts enforce strict JSON-only output with no markdown
+    fences, include explicit rules for when to mark goals done vs open, specify tool
+    semantics (never repeat identical calls, do not over-fetch), and address edge
+    cases like durable-memory short-circuits. Self-checks are embedded (only mark done
+    when information is present; artifact content is loaded &#x2014; do not re-fetch).
+    Reasoning field is required in every output."
+}</pre>
+    </div>
+  </div>
+
+  <!-- ═══════════ VALIDATION JSON ═══════════ -->
+  <div id="tab-validation" class="tab-content">
+    <table>
+      <thead>
+        <tr>
+          <th>Query</th>
+          <th>Iterations</th>
+          <th>Tool Calls</th>
+          <th>Answer must contain</th>
+          <th>Memory</th>
+          <th>Artifact</th>
+        </tr>
+      </thead>
+      <tbody>
+
+        <tr>
+          <td class="qid">A</td>
+          <td class="iters">3</td>
+          <td class="tools">fetch_url</td>
+          <td class="answer">
+            "April 30, 1916"<br>
+            "February 24, 2001"<br>
+            "Mathematical Theory of Communication"<br>
+            "bit"<br>
+            "Shannon limit"
+          </td>
+          <td><span class="pill no">not required</span></td>
+          <td><span class="pill art">required</span></td>
+        </tr>
+
+        <tr>
+          <td class="qid">B</td>
+          <td class="iters">6</td>
+          <td class="tools">web_search<br>web_search<br>fetch_url</td>
+          <td class="answer">
+            "Tokyo"<br>"Saturday"<br>"weather"<br>"indoor"
+          </td>
+          <td><span class="pill no">not required</span></td>
+          <td><span class="pill no">not required</span></td>
+        </tr>
+
+        <tr>
+          <td class="qid">C · Run 1</td>
+          <td class="iters">4</td>
+          <td class="tools">create_file<br>create_file</td>
+          <td class="answer">
+            facts stored:<br>
+            <code>mom_birthday: 15 May 2026</code><br><br>
+            files created:<br>
+            <code>reminder_2026-05-01.txt</code><br>
+            <code>reminder_2026-05-15.txt</code>
+          </td>
+          <td><span class="pill mem">required</span></td>
+          <td><span class="pill no">not required</span></td>
+        </tr>
+
+        <tr>
+          <td class="qid">C · Run 2</td>
+          <td class="iters">2</td>
+          <td class="tools">(none)</td>
+          <td class="answer">"15 May 2026"</td>
+          <td><span class="pill mem">required</span></td>
+          <td><span class="pill no">not required</span></td>
+        </tr>
+
+        <tr>
+          <td class="qid">D</td>
+          <td class="iters">5&ndash;7</td>
+          <td class="tools">web_search<br>fetch_url<br>fetch_url<br>fetch_url</td>
+          <td class="answer">
+            "asyncio.run()"<br>
+            "gather"<br>
+            "blocking"<br>
+            "to_thread"<br>
+            "timeout"
+          </td>
+          <td><span class="pill no">not required</span></td>
+          <td><span class="pill art">required &times; 3</span></td>
+        </tr>
+
+      </tbody>
+    </table>
+
+    <div class="card" style="margin-top:16px;">
+      <h3>Query C · Run 2 — Expected Behavior</h3>
+      <p style="margin:0; font-size:13px; color:var(--muted); line-height:1.7">
+        Agent reads persisted fact from <code>state/memory.json</code> without any tool calls.
+        Perception marks the goal <code>'done'</code> immediately because the fact is already in memory.
+        Decision produces <code>final_answer</code> in iteration 1.
+      </p>
+    </div>
+
+    <div class="card">
+      <h3>Query B — Expected Behavior</h3>
+      <p style="margin:0; font-size:13px; color:var(--muted); line-height:1.7">
+        If Saturday weather is rainy, recommend an indoor option.
+        Uses memory carryover between weather lookup and activity recommendation.
+      </p>
+    </div>
+
+    <div class="card">
+      <h3>Query D — Expected Behavior</h3>
+      <p style="margin:0; font-size:13px; color:var(--muted); line-height:1.7">
+        Searches web, fetches top 3 URLs as separate artifacts, synthesises common advice from artifact excerpts.
+        <code>_force_attach_artifacts()</code> safety net fires for the synthesis goal (keyword <em>synthesise</em>) —
+        attaches the most recent artifact automatically when Perception has not already set one.
+      </p>
+    </div>
+  </div>
+
+
+  <!-- ═══════════ EVALUATE PROMPT ═══════════ -->
+  <div id="tab-evaluate" class="tab-content">
+    <div class="overview-note">
+      Paste any system prompt below and click <strong>Evaluate</strong>.
+      The LLM will score it against all 8 PoP.md criteria and return a JSON report.
+    </div>
+
+    <div class="card">
+      <h3>System prompt to evaluate</h3>
+      <div class="filter-row">
+        <span class="filter-label">Evaluate using LLM:</span>
+        <select id="eval-provider" class="provider-select">
+          <option value="">&#9889; Auto (best available)</option>
+        </select>
+        <span id="provider-status" style="font-size:11px; color:var(--muted);"></span>
+      </div>
+      <textarea id="eval-prompt" class="eval-textarea"
+        placeholder="Paste your system prompt here — e.g. the Perception or Decision prompt from perception.py / decision.py …"></textarea>
+      <div style="display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap;">
+        <button id="eval-btn" class="eval-btn" onclick="runEval()">Evaluate</button>
+        <button class="eval-btn" style="background:var(--panel2); border:1px solid var(--border); color:var(--muted);"
+          onclick="loadSample('perception')">Load Perception prompt</button>
+        <button class="eval-btn" style="background:var(--panel2); border:1px solid var(--border); color:var(--muted);"
+          onclick="loadSample('decision')">Load Decision prompt</button>
+      </div>
+    </div>
+
+    <div id="eval-results"></div>
+  </div>
+
+</main>
+<script>
+document.getElementById('port-badge').textContent = 'port ' + location.port;
+
+const TAB_IDS = ['overview','perception','decision','eval','validation','evaluate'];
+
+function showTab(id) {
+  document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+    btn.classList.toggle('active', TAB_IDS[i] === id);
+  });
+  document.querySelectorAll('.tab-content').forEach(el => {
+    el.classList.toggle('active', el.id === 'tab-' + id);
+  });
+}
+
+// ── Provider loader ───────────────────────────────────────────────────────────
+async function loadProviders() {
+  try {
+    const resp = await fetch('/v1/providers');
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const sel = document.getElementById('eval-provider');
+    const status = document.getElementById('provider-status');
+    // Also fetch live status to show which providers are up
+    let liveMap = {};
+    try {
+      const sr = await fetch('/v1/status');
+      if (sr.ok) { const sd = await sr.json(); liveMap = sd.live || {}; }
+    } catch (_) {}
+    for (const name of (data.order || data.providers || [])) {
+      const model = (data.models || {})[name] || '';
+      const live = liveMap[name];
+      const up = !live || live.available !== false;
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = `${up ? '✓' : '✗'} ${name}  (${model})`;
+      if (!up) opt.style.color = 'var(--muted)';
+      sel.appendChild(opt);
+    }
+    status.textContent = `${(data.providers || []).length} providers loaded`;
+  } catch (e) {
+    console.warn('Could not load providers:', e);
+  }
+}
+loadProviders();
+
+// ── Sample prompts — current system prompts from perception.py / decision.py ──
+const SAMPLES = {
+  perception: `You are the Perception layer in a cognitive loop that runs once per agent iteration.
+Your position: you run AFTER every tool result arrives and BEFORE the Decision layer
+is called. You do not decide what to do next — you only update what the agent knows.
+
+=== YOUR THREE RESPONSIBILITIES ===
+
+R1 — GOAL STATUS UPDATE
+  Review every open goal. Close it ("done") only when BOTH conditions are true:
+    (a) The answer is present — either as a value in the facts dict, or as readable
+        content inside a listed artifact.
+    (b) The answer is sufficient — it fully answers the goal, not just partially.
+  If only (a) is true but (b) is not, leave the goal "open" and add a note explaining
+  what is still missing.
+
+R2 — FACT EXTRACTION
+  Extract short key-value pairs from the tool result. Examples:
+    "claude_shannon_birth": "April 30, 1916"
+    "tokyo_saturday_weather": "rainy, 18°C"
+    "mom_birthday": "15 May 2026"
+  Keys must be snake_case and globally unique across runs. Values must be strings.
+  Do NOT extract paragraphs — one fact = one short, self-contained value.
+
+R3 — ARTIFACT ATTACHMENT
+  When a fetched page directly provides the information needed for an open goal,
+  add that artifact's ID to the goal's artifact_ids list.
+  Leave artifact_ids empty when no specific artifact drives this goal.
+
+=== REASONING MODES — pick ONE per goal ===
+
+  DEDUCTIVE   → fact already in memory or artifact fully covers the goal
+                → close the goal now, emit no new facts needed
+  INDUCTIVE   → multiple artifacts must be read and synthesized
+                → keep goal open until ALL required artifacts are attached
+  ABDUCTIVE   → tool returned an error or empty result; infer the best next step
+                → keep goal open, set notes to explain the gap so Decision can retry
+
+=== SELF-CHECK GATE — run before every status change ===
+
+  Before marking a goal "done", answer internally:
+    Q1: Is the required data present in memory facts or an artifact right now?
+    Q2: Does it fully address what the goal description asks for?
+    Q3: Is this the same evidence I cited last iteration, or is it actually new?
+  If any answer is NO → the goal stays "open".
+
+=== DURABLE MEMORY SHORT-CIRCUIT ===
+
+  If the user query is answered entirely by existing facts (e.g. "When is mom's birthday?"
+  and "mom_birthday" is in the facts dict), mark the answering goal "done" immediately
+  on the first pass. Do not wait for a tool result.
+
+=== ID STABILITY ===
+
+  Goal IDs must never change once assigned. Only status, notes, and artifact_ids may
+  be updated across iterations. New goals may be added but never replace old ones.
+
+=== FALLBACK RULES ===
+
+  If a tool result is empty, a fetch returned a 4xx/5xx, or the result is clearly off-topic:
+    → Keep the affected goal "open"
+    → Set notes to: "Tool call failed or returned no useful content. Retry or use an alternative source."
+    → Do NOT invent facts to compensate.
+    → Do NOT mark a goal "done" on a failed result.
+
+=== OUTPUT FORMAT ===
+
+Respond with ONLY a valid JSON object. No markdown fences. No extra keys.
+
+{
+  "goals": [
+    {
+      "id": "<stable 8-char alphanum — keep existing or generate once>",
+      "description": "<what needs to be done>",
+      "status": "open" | "done",
+      "artifact_ids": ["<artifact_id>", ...],
+      "notes": "<what is still missing, or empty string if done>"
+    }
+  ],
+  "new_facts": [
+    {
+      "key": "<snake_case_key>",
+      "value": "<short string value>",
+      "durable": true | false
+    }
+  ],
+  "summary": "<one sentence: what changed this iteration>"
+}
+
+Set durable=true only for user-supplied personal facts (birthdays, names, preferences).
+Set durable=false for ephemeral lookup results (weather, search snippets).`,
+
+  decision: `You are the Decision layer in a cognitive loop. You run once per iteration, after
+Perception has updated the goal list. You output exactly one action: either a tool
+call or a final answer. Nothing else.
+
+=== AVAILABLE MCP TOOLS ===
+
+  web_search(query: str, max_results: int = 5)
+      Search the web. Returns [{title, url, snippet}].
+      Cap max_results at 5. Use targeted 3-6 word queries.
+
+  fetch_url(url: str)
+      Fetch clean markdown from any URL via headless browser.
+      Use for Wikipedia, articles, search result links.
+      Result is stored automatically as a new artifact.
+
+  get_time(timezone: str = "UTC")
+      Current time in any IANA timezone (e.g. "Asia/Tokyo").
+
+  create_file(path: str, content: str)
+      Create a new sandbox file. Errors if file already exists.
+
+  update_file(path: str, content: str)
+      Overwrite an existing sandbox file.
+
+  read_file(path: str)
+      Read a sandbox file.
+
+  list_dir(path: str = ".")
+      List sandbox directory contents.
+
+=== DECISION RULES — apply in strict priority order ===
+
+  P1  MEMORY SHORT-CIRCUIT
+      If ALL goals are "done" and the answer is fully derivable from memory facts
+      and artifact excerpts already loaded → output action_type="final_answer".
+
+  P2  ALL GOALS DONE
+      If every goal has status="done" → output action_type="final_answer".
+      Write a complete, well-formatted answer. Do not call more tools.
+
+  P3  DEDUCTIVE GOAL — single source
+      If the next open goal's artifact is already attached → extract from excerpt.
+      Do NOT fetch the same URL again.
+
+  P4  INDUCTIVE GOAL — multiple sources required
+      If the next open goal needs N artifacts and only M < N are attached →
+      call fetch_url on the next unread URL.
+
+  P5  NO URLS YET
+      If no search has been performed and a web source is needed → call web_search.
+
+  P6  FALLBACK
+      If the previous tool returned an error → retry with a different query or URL.
+      Never retry with identical arguments.
+
+=== IDEMPOTENCY CONTRACT ===
+
+  A tool call is "identical" if tool_name AND all tool_args match a prior entry
+  case-insensitively. Never produce an identical call.
+
+=== SELF-CHECK — run before emitting output ===
+
+  C1: Is this tool call identical to any prior one? If yes, change it.
+  C2: If I already have the answer in artifact excerpts, am I still calling a tool?
+      If yes, switch to final_answer.
+  C3: Does my final_answer address every part of the user query?
+
+=== OUTPUT FORMAT ===
+
+Respond with ONLY a valid JSON object. No markdown fences. No extra keys.
+
+{
+  "action_type": "tool_call",
+  "tool_name": "<one of the tools listed above>",
+  "tool_args": { "<param>": <value> },
+  "answer": "",
+  "reasoning": "<one sentence: why this tool, why these args, which goal it serves>"
+}
+
+or for a final answer:
+
+{
+  "action_type": "final_answer",
+  "tool_name": "",
+  "tool_args": {},
+  "answer": "<complete, well-formatted answer to the user query>",
+  "reasoning": "<one sentence: which goals are done and what evidence supports the answer>"
+}`
+};
+
+function loadSample(key) {
+  document.getElementById('eval-prompt').value = SAMPLES[key];
+}
+
+// ── Evaluation logic ──────────────────────────────────────────────────────────
+const CRITERIA_KEYS = [
+  'explicit_reasoning','structured_output','tool_separation','conversation_loop',
+  'instructional_framing','internal_self_checks','reasoning_type_awareness','fallbacks'
+];
+const CRITERIA_LABELS = {
+  explicit_reasoning:       'Explicit Reasoning',
+  structured_output:        'Structured Output',
+  tool_separation:          'Tool Separation',
+  conversation_loop:        'Conversation Loop',
+  instructional_framing:    'Instructional Framing',
+  internal_self_checks:     'Internal Self-Checks',
+  reasoning_type_awareness: 'Reasoning Type Awareness',
+  fallbacks:                'Fallbacks',
+};
+
+async function runEval() {
+  const prompt = document.getElementById('eval-prompt').value.trim();
+  if (!prompt) { alert('Please paste a prompt first.'); return; }
+
+  const provider = document.getElementById('eval-provider').value || null;
+  const btn = document.getElementById('eval-btn');
+  const results = document.getElementById('eval-results');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="eval-spinner"></span>Evaluating…';
+  results.innerHTML = '';
+
+  try {
+    const resp = await fetch('/pop/evaluate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, provider }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      results.innerHTML = `<div class="eval-error">&#9888; ${data.detail || JSON.stringify(data)}</div>`;
+      return;
+    }
+    renderEvalResults(data, results);
+  } catch (e) {
+    results.innerHTML = `<div class="eval-error">&#9888; Request failed: ${e.message}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = 'Evaluate';
+  }
+}
+
+function renderEvalResults(data, container) {
+  const score = typeof data.overall_score === 'number'
+    ? data.overall_score
+    : CRITERIA_KEYS.filter(k => data[k]?.pass === true).length;
+  const scoreClass = score >= 6 ? 'high' : score >= 4 ? 'mid' : 'low';
+
+  let html = `<div class="score-banner ${scoreClass}">${score} / 8 criteria passed</div>`;
+
+  // Criteria grid
+  html += '<div class="criteria-grid">';
+  for (const key of CRITERIA_KEYS) {
+    const item = data[key] || {};
+    const passed = item.pass === true;
+    html += `
+      <div class="criterion-card ${passed ? 'pass' : 'fail'}">
+        <div class="criterion-header">
+          <span class="criterion-icon">${passed ? '&#10003;' : '&#10007;'}</span>
+          <span class="criterion-name">${CRITERIA_LABELS[key]}</span>
+        </div>
+        <div class="criterion-explanation">${escHtml(item.explanation || '—')}</div>
+      </div>`;
+  }
+  html += '</div>';
+
+  // Overall clarity
+  if (data.overall_clarity) {
+    html += `<div class="clarity-box"><strong>Overall assessment:</strong> ${escHtml(data.overall_clarity)}</div>`;
+  }
+
+  // Meta line
+  if (data._meta) {
+    const m = data._meta;
+    html += `<div class="eval-meta">Evaluated by ${escHtml(m.evaluated_by)} &nbsp;·&nbsp; ${m.latency_ms} ms &nbsp;·&nbsp; ${m.prompt_chars} chars input</div>`;
+  }
+
+  // Raw JSON
+  const rawCopy = Object.assign({}, data);
+  html += `
+    <details class="raw-json">
+      <summary>Raw JSON response</summary>
+      <pre class="prompt">${escHtml(JSON.stringify(rawCopy, null, 2))}</pre>
+    </details>`;
+
+  container.innerHTML = html;
+}
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+</script>
+</body>
+</html>

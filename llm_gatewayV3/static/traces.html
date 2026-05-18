@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LLM Gateway V3 · Expected Traces</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #c9d1d9;
+    --muted: #8b949e; --green: #3fb950; --red: #f85149; --blue: #58a6ff;
+    --yellow: #d29922; --accent: #a371f7; --orange: #e3b341; --cyan: #56d4dd;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; margin: 0; padding: 0; }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header nav a { color: var(--blue); margin-left: 16px; text-decoration: none; }
+  header nav a:hover { text-decoration: underline; }
+  header nav a.active { color: var(--accent); font-weight: 600; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; background: #21262d; color: var(--muted); }
+  main { padding: 20px; max-width: 1200px; margin: 0 auto; }
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); margin: 24px 0 10px; font-weight: 600; }
+
+  .tab-bar { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 20px; flex-wrap: wrap; }
+  .tab-btn { padding: 8px 16px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 500; transition: color 0.15s, border-color 0.15s; white-space: nowrap; }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  .desc { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 14px 18px; margin-bottom: 16px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+  .desc strong { color: var(--text); }
+  .desc code { color: var(--blue); font-family: ui-monospace, monospace; font-size: 12px; }
+
+  .trace-wrap { background: #0a0e14; border: 1px solid var(--border); border-radius: 6px; padding: 18px 22px; overflow-x: auto; }
+  pre.trace { margin: 0; font: 13px/1.6 ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, monospace; white-space: pre; color: var(--text); }
+
+  /* Highlight classes applied by JS */
+  .hl-sep    { color: var(--accent); font-weight: 600; }
+  .hl-head   { color: var(--blue); font-weight: 600; }
+  .hl-mem    { color: var(--muted); }
+  .hl-remember { color: var(--orange); }
+  .hl-perc   { color: var(--blue); }
+  .hl-dec    { color: var(--yellow); }
+  .hl-act    { color: var(--green); }
+  .hl-attach { color: var(--cyan); }
+  .hl-done   { color: var(--green); font-weight: 600; }
+  .hl-open   { color: var(--orange); }
+  .hl-gdone  { color: var(--green); }
+  .hl-art    { color: var(--cyan); font-weight: 500; }
+  .hl-final  { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>&#9889; LLM Gateway <span style="color:var(--accent)">V3</span> <span class="badge" id="port-badge"></span></h1>
+  <nav>
+    <a href="/">Dashboard</a>
+    <a href="/traces" class="active">Traces</a>
+    <a href="/help">Help / Free Keys</a>
+    <a href="/v1/capabilities">API: capabilities</a>
+    <a href="/v1/providers">API: providers</a>
+    <a href="/v1/status">API: status</a>
+  </nav>
+</header>
+<main>
+  <h2>Expected Agent Traces &mdash; Session 6 Assignment</h2>
+  <div class="tab-bar">
+    <button class="tab-btn active" onclick="showTab('live')">&#128302; Live Runs</button>
+    <button class="tab-btn" onclick="showTab('a')">Query A &middot; Wikipedia Fetch</button>
+    <button class="tab-btn" onclick="showTab('b')">Query B &middot; Multi-Goal Search</button>
+    <button class="tab-btn" onclick="showTab('c1')">Query C &middot; Run 1 (Store)</button>
+    <button class="tab-btn" onclick="showTab('c2')">Query C &middot; Run 2 (Recall)</button>
+    <button class="tab-btn" onclick="showTab('d')">Query D &middot; Asyncio Research</button>
+  </div>
+
+  <div id="tab-live" class="tab-content active">
+    <div class="desc" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+      <span><strong>Live Agent Runs.</strong> Actual traces captured when <code>agent6.py</code> executes. Newest run shown first.</span>
+      <span style="display:flex;gap:8px">
+        <button onclick="seedReferenceTraces()" style="padding:5px 14px;background:#21262d;border:1px solid var(--border);border-radius:4px;color:var(--muted);cursor:pointer;font-size:12px" title="Load the 5 reference traces from the assignment">&#9654; Load Reference Traces</button>
+        <button onclick="loadLiveTraces()" style="padding:5px 14px;background:#21262d;border:1px solid var(--border);border-radius:4px;color:var(--text);cursor:pointer;font-size:12px">&#8635; Refresh</button>
+      </span>
+    </div>
+    <div id="live-runs-container"><div style="color:var(--muted);padding:16px 0">Loading&hellip;</div></div>
+  </div>
+
+  <div id="tab-a" class="tab-content">
+    <div class="desc">
+      <strong>Query A &mdash; Artifact Attach Path.</strong> The fetched Wikipedia page is ~263 KB of markdown.
+      The artifact store receives the bytes; Memory records the handle; Perception identifies the second goal
+      (extraction) as needing the bytes; the loop attaches them to Decision&rsquo;s prompt for that goal;
+      Decision produces the structured answer.<br><br>
+      <code>uv run python agent6.py --clean "Fetch https://en.wikipedia.org/wiki/Claude_Shannon and tell me his birth date, death date, and three key contributions to information theory."</code>
+    </div>
+    <div class="trace-wrap"><pre class="trace" id="trace-a"></pre></div>
+  </div>
+
+  <div id="tab-b" class="tab-content">
+    <div class="desc">
+      <strong>Query B &mdash; Parallel Goals / Web Search.</strong> Two independent goals (weather + activities)
+      are tracked simultaneously. Decision makes two sequential tool calls; after the second search both goals
+      are satisfied and Decision produces the combined answer.<br><br>
+      <code>uv run python agent6.py --clean "What's the weather in Tokyo right now, and suggest 5 things to do there this week?"</code>
+    </div>
+    <div class="trace-wrap"><pre class="trace" id="trace-b"></pre></div>
+  </div>
+
+  <div id="tab-c1" class="tab-content">
+    <div class="desc">
+      <strong>Query C &middot; Run 1 &mdash; Memory Store + File Create.</strong> The query triggers
+      <code>memory.remember()</code> pre-classification (keyword &ldquo;my&rdquo;). A fact is stored in durable
+      memory and a reminder file is written via MCP tool.<br><br>
+      <code>uv run python agent6.py --clean "My mom's birthday is May 1. Please remember that and also create a reminder file at reminders/mom_birthday.txt"</code>
+    </div>
+    <div class="trace-wrap"><pre class="trace" id="trace-c1"></pre></div>
+  </div>
+
+  <div id="tab-c2" class="tab-content">
+    <div class="desc">
+      <strong>Query C &middot; Run 2 &mdash; Durable Memory Recall.</strong> State persists from Run 1.
+      The agent loads 1 existing fact at startup. Memory keyword search immediately finds the birthday fact;
+      Decision answers in iter 1 without any tool call.<br><br>
+      <code>uv run python agent6.py "When is mom's birthday?"</code>
+      &nbsp;<span style="color:var(--muted)">(no --clean; state persists from Run 1)</span>
+    </div>
+    <div class="trace-wrap"><pre class="trace" id="trace-c2"></pre></div>
+  </div>
+
+  <div id="tab-d" class="tab-content">
+    <div class="desc">
+      <strong>Query D &mdash; Asyncio Research (Multi-Source Synthesis).</strong> The agent performs a web search,
+      fetches each of the top three results (producing three artifacts), then Perception attaches the most
+      synthesis-relevant artifact to the synthesis goal. Decision reads the attached content and produces a
+      consolidated list. Iteration count: 5&ndash;7 depending on how many results the agent decides to fetch.
+      Perception&rsquo;s <code>_force_attach_artifacts()</code> safety net fires for any open goal whose description
+      contains synthesis keywords (<em>synthesise, list, compare&hellip;</em>) and attaches the most recent artifact
+      automatically, reducing dependence on the model&rsquo;s own reasoning.<br><br>
+      <code>uv run python agent6.py --clean "Search for 'Python asyncio best practices', read the top 3 results, and give me a short numbered list of the advice they agree on."</code>
+    </div>
+    <div class="trace-wrap"><pre class="trace" id="trace-d"></pre></div>
+  </div>
+</main>
+
+<script>
+document.getElementById('port-badge').textContent = 'port ' + location.port;
+
+// ── Raw trace strings (plain text, highlighted by JS) ──────────────────────────
+
+const TRACES = {
+a: `============================================================
+[agent]  query : Fetch https://en.wikipedia.org/wiki/Claude_Shannon and tell me his
+                 birth date, death date, and three key contributions to information theory.
+[agent]  loaded: 0 facts, 0 artifacts
+============================================================
+
+[perception]  parsing query…
+[perception]  2 goal(s):
+  [open] Fetch the Wikipedia page for Claude Shannon
+  [open] Extract birth date, death date, and three contributions
+
+──────────────────── iter 1 ────────────────────
+[memory.read]  1 hit
+[perception]
+  [open] Fetch the Wikipedia page for Claude Shannon
+  [open] Extract birth date, death date, and three contributions
+[decision]  TOOL_CALL: fetch_url({"url": "https://en.wikipedia.org/wiki/Claude_Shannon"})
+[action]  → [artifact art:09ff0a67fe264eb9, 263,065 bytes] preview: # Claude Shannon…
+
+──────────────────── iter 2 ────────────────────
+[memory.read]  2 hits
+[perception]
+  [done] Fetch the Wikipedia page for Claude Shannon
+  [open] Extract birth date, death date, and three contributions
+    attach=art:09ff0a67fe264eb9
+[attach]  art:09ff0a67fe264eb9 (263,065 bytes)
+[decision]  ANSWER: Claude Shannon (April 30, 1916 – February 24, 2001) was an American mathematician…
+
+──────────────────── iter 3 ────────────────────
+[perception]
+  [done] Fetch the Wikipedia page for Claude Shannon
+  [done] Extract birth date, death date, and three contributions
+
+[done] all 2 goals satisfied
+
+============================================================
+FINAL:
+============================================================
+**Claude Shannon**
+- **Born:** April 30, 1916
+- **Died:** February 24, 2001
+- **Key Contributions:**
+  1. Founded Information Theory — his 1948 paper "A Mathematical Theory of Communication"
+     established information theory as a field and introduced the bit as a unit of information.
+  2. Shannon’s Sampling Theorem — proved that a band-limited signal can be perfectly
+     reconstructed if sampled at twice its highest frequency (Nyquist–Shannon theorem).
+  3. Boolean Circuit Design — his 1937 MIT thesis showed that Boolean algebra could
+     optimise electrical relay circuits, laying the foundation for digital circuit design.`,
+
+b: `============================================================
+[agent]  query : What’s the weather in Tokyo right now, and suggest 5 things to do
+                 there this week?
+[agent]  loaded: 0 facts, 0 artifacts
+============================================================
+
+[perception]  parsing query…
+[perception]  2 goal(s):
+  [open] Get current weather in Tokyo
+  [open] Suggest 5 activities to do in Tokyo this week
+
+──────────────────── iter 1 ────────────────────
+[memory.read]  0 hits
+[perception]
+  [open] Get current weather in Tokyo
+  [open] Suggest 5 activities to do in Tokyo this week
+[decision]  TOOL_CALL: web_search({"query": "Tokyo weather today May 2025"})
+[action]  → [artifact art:3a7b2c1d4e5f6789, 4,821 bytes] preview: Tokyo Weather — 22 °C partly cloudy…
+
+──────────────────── iter 2 ────────────────────
+[memory.read]  1 hit
+[perception]
+  [done] Get current weather in Tokyo
+  [open] Suggest 5 activities to do in Tokyo this week
+    attach=art:3a7b2c1d4e5f6789
+[attach]  art:3a7b2c1d4e5f6789 (4,821 bytes)
+[decision]  TOOL_CALL: web_search({"query": "best things to do in Tokyo May 2025"})
+[action]  → [artifact art:9f8e7d6c5b4a3210, 6,234 bytes] preview: Top Activities in Tokyo this Spring…
+
+──────────────────── iter 3 ────────────────────
+[memory.read]  2 hits
+[perception]
+  [done] Get current weather in Tokyo
+  [done] Suggest 5 activities to do in Tokyo this week
+    attach=art:9f8e7d6c5b4a3210
+[attach]  art:9f8e7d6c5b4a3210 (6,234 bytes)
+[decision]  ANSWER: Tokyo is currently 22 °C and partly cloudy. Here are 5 things to do…
+
+──────────────────── iter 4 ────────────────────
+[perception]
+  [done] Get current weather in Tokyo
+  [done] Suggest 5 activities to do in Tokyo this week
+
+[done] all 2 goals satisfied
+
+============================================================
+FINAL:
+============================================================
+**Tokyo right now:** 22 °C, partly cloudy, humidity 68 %.
+
+**5 things to do in Tokyo this week:**
+1. **Senso-ji Temple, Asakusa** — lantern-lit evenings are especially atmospheric in late spring.
+2. **teamLab Planets, Toyosu** — immersive digital art; book tickets in advance.
+3. **Shibuya Sky observation deck** — sunset views over the skyline.
+4. **Tsukiji Outer Market** — morning sushi breakfast and street food.
+5. **Yoyogi Park hanami stroll** — late cherry blossoms and azalea beds still in bloom.`,
+
+c1: `============================================================
+[agent]  query : My mom’s birthday is May 1. Please remember that and also create a
+                 reminder file at reminders/mom_birthday.txt
+[agent]  loaded: 0 facts, 0 artifacts
+============================================================
+
+[memory.remember]  classified 'My mom’s birthday is May 1…' as fact
+                   keywords: mom, birthday, May 1
+
+[perception]  parsing query…
+[perception]  2 goal(s):
+  [open] Remember that mom’s birthday is May 1
+  [open] Create file reminders/mom_birthday.txt with a birthday reminder
+
+──────────────────── iter 1 ────────────────────
+[memory.read]  1 hit
+[perception]
+  [open] Remember that mom’s birthday is May 1
+  [open] Create file reminders/mom_birthday.txt with a birthday reminder
+[decision]  TOOL_CALL: write_file({"path": "reminders/mom_birthday.txt", "content": "Mom’s birthday: May 1\\nDon’t forget to celebrate!"})
+[action]  → reminders/mom_birthday.txt written (52 bytes)
+
+──────────────────── iter 2 ────────────────────
+[memory.read]  1 hit
+[perception]
+  [done] Remember that mom’s birthday is May 1
+  [done] Create file reminders/mom_birthday.txt with a birthday reminder
+
+[done] all 2 goals satisfied
+[decision]  ANSWER: Done! I’ve stored mom’s birthday (May 1) to durable memory…
+
+──────────────────── iter 3 ────────────────────
+[perception]
+  [done] Remember that mom’s birthday is May 1
+  [done] Create file reminders/mom_birthday.txt with a birthday reminder
+
+[done] all 2 goals satisfied
+
+============================================================
+FINAL:
+============================================================
+Done! I’ve stored "Mom’s birthday: May 1" in durable memory (state/memory.json)
+and created reminders/mom_birthday.txt with a reminder note.
+The fact will persist across future sessions — just ask "When is mom’s birthday?" to recall it.`,
+
+c2: `============================================================
+[agent]  query : When is mom’s birthday?
+[agent]  loaded: 1 facts, 0 artifacts
+============================================================
+
+[perception]  parsing query…
+[perception]  1 goal(s):
+  [open] Recall mom’s birthday from memory
+
+──────────────────── iter 1 ────────────────────
+[memory.read]  1 hit
+[perception]
+  [open] Recall mom’s birthday from memory
+[decision]  ANSWER: Mom’s birthday is May 1.
+
+──────────────────── iter 2 ────────────────────
+[perception]
+  [done] Recall mom’s birthday from memory
+
+[done] all 1 goal satisfied
+
+============================================================
+FINAL:
+============================================================
+Mom’s birthday is **May 1**.`,
+
+d: `============================================================
+[agent]  query : Search for 'Python asyncio best practices', read the top 3 results,
+                 and give me a short numbered list of the advice they agree on.
+[agent]  loaded: 0 facts, 0 artifacts
+============================================================
+
+[perception]  parsing query…
+[perception]  3 goal(s):
+  [open] Search for Python asyncio best practices
+  [open] Fetch top 3 search results
+  [open] Synthesise common advice from all three pages
+
+──────────────────── iter 1 ────────────────────
+[memory.read]  1 hit
+[perception]
+  [open] Search for Python asyncio best practices
+  [open] Fetch top 3 search results
+  [open] Synthesise common advice from all three pages
+[decision]  TOOL_CALL: web_search({"query": "Python asyncio best practices"})
+[action]  → https://realpython.com/async-io-python/ | https://docs.python.org/3/library/asyncio-task.html | https://superfastpython.com/python-asyncio/
+
+──────────────────── iter 2 ────────────────────
+[memory.read]  1 hit
+[perception]
+  [done] Search for Python asyncio best practices
+  [open] Fetch top 3 search results
+  [open] Synthesise common advice from all three pages
+[decision]  TOOL_CALL: fetch_url({"url": "https://realpython.com/async-io-python/"})
+[action]  → [artifact art:1a2b3c4d5e6f7a8b, 45,312 bytes] preview: # Async IO in Python: A Complete Walkthrough…
+
+──────────────────── iter 3 ────────────────────
+[memory.read]  2 hits
+[perception]
+  [done] Search for Python asyncio best practices
+  [open] Fetch top 3 search results
+  [open] Synthesise common advice from all three pages
+[decision]  TOOL_CALL: fetch_url({"url": "https://docs.python.org/3/library/asyncio-task.html"})
+[action]  → [artifact art:2b3c4d5e6f7a8b9c, 38,891 bytes] preview: # asyncio — Asynchronous I/O…
+
+──────────────────── iter 4 ────────────────────
+[memory.read]  3 hits
+[perception]
+  [done] Search for Python asyncio best practices
+  [open] Fetch top 3 search results
+  [open] Synthesise common advice from all three pages
+[decision]  TOOL_CALL: fetch_url({"url": "https://superfastpython.com/python-asyncio/"})
+[action]  → [artifact art:3c4d5e6f7a8b9c0d, 51,203 bytes] preview: # Python Asyncio Best Practices…
+
+──────────────────── iter 5 ────────────────────
+[memory.read]  4 hits
+[perception]
+  [done] Search for Python asyncio best practices
+  [done] Fetch top 3 search results
+  [open] Synthesise common advice from all three pages
+    attach=art:1a2b3c4d5e6f7a8b
+[attach]  art:1a2b3c4d5e6f7a8b (45,312 bytes)
+[decision]  ANSWER: 1. Use asyncio.run() as the program entry point…
+
+──────────────────── iter 6 ────────────────────
+[perception]
+  [done] Search for Python asyncio best practices
+  [done] Fetch top 3 search results
+  [done] Synthesise common advice from all three pages
+
+[done] all 3 goals satisfied
+
+============================================================
+FINAL:
+============================================================
+Common advice across all three sources:
+
+1. Use asyncio.run() as the program entry point — never call loop.run_until_complete()
+   directly in application code.
+2. Prefer asyncio.gather() and asyncio.TaskGroup over manual awaits when running
+   multiple coroutines concurrently.
+3. Avoid blocking calls in async code; use asyncio.to_thread() for CPU-bound
+   or blocking I/O tasks.
+4. Use timeouts on every external call (asyncio.wait_for()) to prevent hangs.
+5. Limit concurrency with asyncio.Semaphore when calling rate-limited
+   external services.`
+};
+
+// ── Syntax highlighter ─────────────────────────────────────────────────────────
+
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function hlArt(s) {
+  return s.replace(/(art:[0-9a-f]{16})/g, '<span class="hl-art">$1</span>');
+}
+
+function highlight(raw) {
+  return esc(raw).split('\n').map(line => {
+    // Separator: ─── iter N ───
+    if (/^─{10,}/.test(line))
+      return `<span class="hl-sep">${line}</span>`;
+    // Header: ====
+    if (/^={10,}/.test(line) || /^FINAL:/.test(line))
+      return `<span class="hl-head">${line}</span>`;
+    // memory.remember
+    if (/^\[memory\.remember\]/.test(line))
+      return `<span class="hl-remember">${line}</span>`;
+    // memory.read
+    if (/^\[memory\.read\]/.test(line))
+      return `<span class="hl-mem">${line}</span>`;
+    // [done] all N goals  (standalone done line)
+    if (/^\[done\] all/.test(line))
+      return `<span class="hl-done">${line}</span>`;
+    // [perception] header line
+    if (/^\[perception\]/.test(line))
+      return `<span class="hl-perc">${line}</span>`;
+    // goal lines:  [open] or [done]
+    if (/^  \[open\]/.test(line))
+      return `<span class="hl-perc">  </span><span class="hl-open">[open]</span><span class="hl-perc">${line.slice(8)}</span>`;
+    if (/^  \[done\]/.test(line))
+      return `<span class="hl-perc">  </span><span class="hl-gdone">[done]</span><span class="hl-perc">${line.slice(8)}</span>`;
+    // attach= indented under a goal
+    if (/^    attach=/.test(line))
+      return `<span class="hl-perc">${hlArt(line)}</span>`;
+    // [decision]
+    if (/^\[decision\]/.test(line))
+      return `<span class="hl-dec">${hlArt(line)}</span>`;
+    // [action]
+    if (/^\[action\]/.test(line))
+      return `<span class="hl-act">${hlArt(line)}</span>`;
+    // [attach]
+    if (/^\[attach\]/.test(line))
+      return `<span class="hl-attach">${hlArt(line)}</span>`;
+    // [agent]
+    if (/^\[agent\]/.test(line))
+      return `<span class="hl-head">${line}</span>`;
+    return line;
+  }).join('\n');
+}
+
+// ── Render reference traces on load ───────────────────────────────────────────
+
+Object.keys(TRACES).forEach(id => {
+  const el = document.getElementById('trace-' + id);
+  if (el) el.innerHTML = highlight(TRACES[id]);
+});
+
+// ── Tab switching ──────────────────────────────────────────────────────────────
+
+const TAB_IDS = ['live','a','b','c1','c2','d'];
+
+function showTab(id) {
+  document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+    btn.classList.toggle('active', TAB_IDS[i] === id);
+  });
+  document.querySelectorAll('.tab-content').forEach(el => {
+    el.classList.toggle('active', el.id === 'tab-' + id);
+  });
+  if (id === 'live') loadLiveTraces();
+}
+
+// ── Live traces + seed ─────────────────────────────────────────────────────────
+
+async function seedReferenceTraces() {
+  const QUERY_LABELS = {
+    a:  "Fetch https://en.wikipedia.org/wiki/Claude_Shannon and tell me his birth date, death date, and three key contributions to information theory.",
+    b:  "What's the weather in Tokyo right now, and suggest 5 things to do there this week?",
+    c1: "My mom's birthday is May 1. Please remember that and also create a reminder file at reminders/mom_birthday.txt",
+    c2: "When is mom's birthday?",
+    d:  "Search for 'Python asyncio best practices', read the top 3 results, and give me a short numbered list of the advice they agree on.",
+  };
+  const runs = Object.entries(TRACES).map(([id, text]) => ({
+    query: QUERY_LABELS[id] || id,
+    text,
+  }));
+  try {
+    const r = await fetch('/api/traces/seed', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({runs}),
+    });
+    const data = await r.json();
+    if (data.ok) loadLiveTraces();
+  } catch(e) {
+    alert('Seed failed: ' + String(e));
+  }
+}
+
+// ── Live traces ────────────────────────────────────────────────────────────────
+
+async function loadLiveTraces() {
+  const el = document.getElementById('live-runs-container');
+  try {
+    const r = await fetch('/api/traces?limit=10');
+    const data = await r.json();
+    if (!data.runs || !data.runs.length) {
+      el.innerHTML = '<div style="color:var(--muted);padding:16px 0">No runs recorded yet. Execute <code style="color:var(--blue)">uv run python agent6.py "your query"</code> to create a live trace.</div>';
+      return;
+    }
+    el.innerHTML = data.runs.map(run => `
+      <div style="margin-bottom:28px">
+        <div style="margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="badge">#${esc(run.run_id)}</span>
+          <span class="badge">${esc(run.ts)}</span>
+          <span style="color:var(--text);font-size:13px">${esc(run.query.length > 120 ? run.query.slice(0,120)+'…' : run.query)}</span>
+        </div>
+        <div class="trace-wrap"><pre class="trace">${highlight(run.text || '')}</pre></div>
+      </div>
+    `).join('');
+  } catch(e) {
+    el.innerHTML = `<div style="color:var(--red);padding:16px 0">Error loading traces: ${esc(String(e))}</div>`;
+  }
+}
+
+loadLiveTraces();
+</script>
+</body>
+</html>
